@@ -9,6 +9,7 @@ MiniMax-H3 短剧 episodes.json 质检与分镜同步工具
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -26,6 +27,10 @@ def count_cjk(text: str) -> int:
     return len(CJK_PATTERN.findall(text))
 
 
+def is_positive_number(value: object) -> bool:
+    return type(value) in (int, float) and 0 < value < math.inf
+
+
 def validate_project(data: dict) -> tuple[list[str], list[str], list[dict]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -40,6 +45,13 @@ def validate_project(data: dict) -> tuple[list[str], list[str], list[dict]]:
     vcfg = data["video_config"]
     fps = vcfg.get("fps", 24)
     default_frames = vcfg.get("video_frames", 124)
+    if not is_positive_number(fps):
+        errors.append("video_config.fps 必须为正数")
+    if not is_positive_number(default_frames):
+        errors.append("video_config.video_frames 必须为正数")
+    if errors:
+        return errors, warnings, rows
+
     width = vcfg.get("width", 864)
     height = vcfg.get("height", 480)
     if width % 16 != 0 or height % 16 != 0:
@@ -71,8 +83,6 @@ def validate_project(data: dict) -> tuple[list[str], list[str], list[dict]]:
         init_img = shot.get("init_image")
         prompt = shot.get("prompt", "")
         scene_id = shot.get("scene_id", "")
-        frames = shot.get("video_frames", default_frames)
-        dur_sec = frames / fps
 
         # 1. 首镜衔接逻辑
         if idx == 0 and use_prev:
@@ -84,6 +94,12 @@ def validate_project(data: dict) -> tuple[list[str], list[str], list[dict]]:
                 f"[{sid}] 场景从 {prev_scene} 切换到 {scene_id}，但 use_prev_last_frame=true，可能导致旧场景残留，请确认是否应设为 false"
             )
         prev_scene = scene_id
+
+        frames = shot.get("video_frames", default_frames)
+        if not is_positive_number(frames):
+            errors.append(f"[{sid}] video_frames 必须为正数")
+            continue
+        dur_sec = frames / fps
 
         # 3. <Picture 1> 声明一致性
         has_pic_ref = "<Picture 1>" in prompt
